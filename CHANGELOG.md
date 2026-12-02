@@ -18,6 +18,10 @@ patched by CI at tag time and are never committed with a real version number.
 
 - `publish-apt.yml` removed: `release.yml`'s `apt` job now calls the reusable workflow shared with hae-app/oyant-desktop/beammeup/magic-osc (`bzhzion/workflows`), which now also publishes every `.deb` found in a release instead of just one (this repo ships both amd64 and arm64 in the same release).
 
+### Corrigé
+
+- `packaging/pacman/noisecrypt-bin/PKGBUILD`: version sorting for pacman, the hyphen is stripped and not replaced with `_` (which sorts after the stable version instead of before for a `beta`/`rc`). Fix proven on `bzhzion/justmakeq`, propagated here.
+
 - **Politique de confidentialité, `noisecrypt.breizhzion.com/privacy`** (anglais puis français),
   demandée par le modérateur winget sur la PR de première soumission (politique 1.5.1 du dépôt
   winget). Écrite d'après une lecture de tout le code et non de mémoire : ce qui est traité, les
