@@ -493,15 +493,30 @@ jobs:
           set -euo pipefail
           aws s3 cp latest.json "s3://breizhzion-releases/noisecrypt/latest.json"             --endpoint-url "$R2" --content-type application/json
 
-  # APT publishing, called explicitly rather than triggered by `workflow_run`, which does
-  # not fire (see the header of publish-apt.yml). `needs: publish` is the guard the old
-  # `if` used to be: a failed publish never reaches this job. `secrets: inherit` is
-  # mandatory, a called workflow receives no secrets at all without it.
+  # APT and pacman publishing, now calling the reusable workflows shared with
+  # hae-app/oyant-desktop/beammeup/magic-osc (bzhzion/workflows): same exact logic
+  # (download the .deb from the release, publish through the restricted key), no longer
+  # duplicated locally. `needs: publish` is the guard a failed publish never reaches.
+  # `secrets: inherit` is mandatory, a called workflow receives no secrets without it.
+  #
+  # publish-apt.yml now publishes EVERY .deb found in the release, so both the amd64 and
+  # arm64 packages this repo produces reach the apt pool (previously only one architecture
+  # was ever selected, a gap only noticed when generalising this workflow).
   apt:
     needs: publish
-    uses: ./.github/workflows/publish-apt.yml
+    uses: bzhzion/workflows/.github/workflows/publish-apt.yml@main
     with:
-      version: ${{ needs.publish.outputs.version }}
+      tag: v${{ needs.publish.outputs.version }}
+    secrets: inherit
+
+  # New: noisecrypt had no pacman package before. The restricted key is scoped to the
+  # package name `noisecrypt-bin`, same forced-command pattern as the other four.
+  pacman:
+    needs: publish
+    uses: bzhzion/workflows/.github/workflows/publish-pacman.yml@main
+    with:
+      tag: v${{ needs.publish.outputs.version }}
+      produit: noisecrypt
     secrets: inherit
 
   # winget publishing, same wiring as BeamMeUp: only on a pushed tag, because a

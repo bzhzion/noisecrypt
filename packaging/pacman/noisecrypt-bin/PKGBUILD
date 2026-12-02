@@ -1,0 +1,34 @@
+# Maintainer: Breizhzion <contact@breizhzion.com>
+#
+# Gabarit de reference, sur le modele de bzhzion/oyant-desktop
+# (packaging/pacman/oyant-bin/PKGBUILD). La version concrete publiee sur
+# pacman.breizhzion.com est generee a la volee par scripts/preparer-pkgbuild.py, qui
+# remplace la seule ligne `_pkgver=` a chaque tag. Ce fichier-ci n'est jamais
+# construit tel quel.
+#
+# ⚠️ Les URL de `source` ne sont JAMAIS telechargees par la CI : le binaire est extrait
+# du `.deb` de la release (dpkg-deb -x), pose a la main dans le repertoire de
+# construction sous son nom exact, d'ou les `sha256sums` a `SKIP`. Les URL restent dans
+# le gabarit pour une eventuelle soumission AUR future.
+#
+# Pas d'icone ni d'entree .desktop : noisecrypt est un outil CLI pur, sans interface
+# graphique (« no framework, one static executable and nothing else »).
+pkgname=noisecrypt-bin
+_pkgver=0.0.0
+pkgver=${_pkgver//-/_}
+pkgrel=1
+pkgdesc="Chiffre un fichier en conteneur a porter en video (X25519 + ML-KEM-768)"
+arch=('x86_64')
+url="https://breizhzion.com"
+license=('custom')
+provides=('noisecrypt')
+conflicts=('noisecrypt')
+# Binaire Go statique, lie a rien : aucune dependance runtime.
+depends=()
+options=('!strip' '!debug')
+source=("noisecrypt::https://github.com/bzhzion/noisecrypt/releases/download/v${_pkgver}/noisecrypt-${_pkgver}-linux-amd64")
+sha256sums=('SKIP')
+
+package() {
+  install -Dm755 "${srcdir}/noisecrypt" "${pkgdir}/usr/bin/noisecrypt"
+}

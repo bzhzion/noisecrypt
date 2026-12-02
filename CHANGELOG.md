@@ -12,6 +12,12 @@ patched by CI at tag time and are never committed with a real version number.
 
 ### Ajouté
 
+- **Pacman package** (`pacman.breizhzion.com`, `noisecrypt-bin`) : new `packaging/pacman/noisecrypt-bin/PKGBUILD` and `scripts/preparer-pkgbuild.py`, published through a dedicated forced-command key (`AXOLOTL_PACMAN_KEY`) that can only publish this package. No icon/.desktop entry, noisecrypt being CLI-only.
+
+### Modifié
+
+- `publish-apt.yml` removed: `release.yml`'s `apt` job now calls the reusable workflow shared with hae-app/oyant-desktop/beammeup/magic-osc (`bzhzion/workflows`), which now also publishes every `.deb` found in a release instead of just one (this repo ships both amd64 and arm64 in the same release).
+
 - **Politique de confidentialité, `noisecrypt.breizhzion.com/privacy`** (anglais puis français),
   demandée par le modérateur winget sur la PR de première soumission (politique 1.5.1 du dépôt
   winget). Écrite d'après une lecture de tout le code et non de mémoire : ce qui est traité, les
