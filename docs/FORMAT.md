@@ -9,6 +9,34 @@ stream below unchanged.
 
 All integers are big endian. All offsets are in bytes.
 
+## Security levels
+
+Identities exist at two levels, named after NIST's categories. Every size that depends
+on the level is given for both below.
+
+| | Level 5 (default since v0.8.0) | Level 3 (v1 identities) |
+|---|---|---|
+| Key encapsulation | X25519 + ML-KEM-1024 | X25519 + ML-KEM-768 |
+| Signatures | Ed25519 + ML-DSA-87 | Ed25519 + ML-DSA-65 |
+| Public identity | 4224 bytes, 5653-character token | 3200 bytes, 4288-character token |
+| Token prefixes | `noisecrypt-public-v2:`, `noisecrypt-secret-v2:` | `noisecrypt-public-v1:`, `noisecrypt-secret-v1:` |
+| Hybrid header | mode `3`, 1663 bytes | mode `2`, 1183 bytes |
+| Signature block | 4691 bytes, payload flag bit 1 | 3373 bytes, payload flag bit 0 |
+| Labels | `noisecrypt/v2 …` | `noisecrypt/v1 …` |
+
+Level 5 was made the default on 2026-12-05, after Anthropic's quantum results on
+structured lattices of 30 November 2026 and the Cryptography Incident Review Group's
+advice to choose the highest level each application can support. Those results do not
+threaten either level, and level 5 is not a specific counter to them: the ring degree is
+256 at both, and the attack grows with the degree. It is margin, at the cost of a few
+kilobytes per container.
+
+Level 3 is not deprecated for reading. A writer seals at the level of its recipient and
+signs at the level of its signer, so every container and identity made before v0.8.0
+keeps working, and a level 5 user can still write to a level 3 one. A reader that
+predates level 5 refuses mode `3`, flag bit 1 and the `v2` prefixes as unsupported,
+rather than misreading them.
+
 ## Layers
 
 ```
@@ -50,15 +78,15 @@ container.
 | 0 | `b[4]` | Magic, ASCII `NCPL` |
 | 4 | `u8` | Version, `1` |
 | 5 | `u8` | Compression: `0` none, `1` gzip |
-| 6 | `u8` | Flags. Bit 0 set means a signature block follows the body. All other bits reserved and must be `0` |
+| 6 | `u8` | Flags. Bit 0: a level 3 signature block follows the body. Bit 1: a level 5 one does. At most one of the two. All other bits reserved and must be `0` |
 | 7 | `u16` | Name length `L`, at most 1024 |
 | 9 | `b[L]` | File name, UTF-8 |
 | 9+L | `u64` | Modification time, seconds since the Unix epoch, UTC |
 | 17+L | `u64` | Original size, before compression |
 | 25+L | `u64` | Body length `B` |
 | 33+L | `b[B]` | Body, compressed if the compression byte says so |
-| 33+L+B | `b[3200]` | *If bit 0 of flags is set:* the signer's public identity |
-| 3233+L+B | `b[3373]` | *If bit 0 of flags is set:* the signature block |
+| 33+L+B | `b[I]` | *If signed:* the signer's public identity, `I` = 3200 (bit 0) or 4224 (bit 1) |
+| 33+L+B+I | `b[S]` | *If signed:* the signature block, `S` = 3373 (bit 0) or 4691 (bit 1) |
 
 Rules a conforming implementation must follow:
 
@@ -75,22 +103,25 @@ Rules a conforming implementation must follow:
 
 ### 2.1 Signatures
 
-Signing is optional. Bit 0 of the flags byte says whether the two blocks at the end are
-present; when it is clear, they are absent entirely and cost nothing.
+Signing is optional. Bits 0 and 1 of the flags byte say whether the two blocks at the end
+are present, and at which level; when both are clear, the blocks are absent entirely and
+cost nothing. The flag, not a length, gives the level, because the blocks are cut from
+the end of the payload before anything else is read.
 
 ```
 signed_region = the payload from offset 0 up to and including the body,
                 that is everything before the signer identity
 
-msg = "noisecrypt/v1 payload signature"
-    ‖ signer_public_identity(3200)
+msg = ctx
+    ‖ signer_public_identity(I)
     ‖ recipient_fingerprint(32)
     ‖ signed_region
 
 signature = Ed25519.Sign(signer_ed25519_secret, msg)                  // 64 bytes
-          ‖ ML-DSA-65.Sign(signer_mldsa_secret, msg, ctx, hedged)     // 3309 bytes
+          ‖ ML-DSA.Sign(signer_mldsa_secret, msg, ctx, hedged)
 
-ctx = "noisecrypt/v1 payload signature"
+level 5:  ML-DSA-87, 4627 bytes,  ctx = "noisecrypt/v2 payload signature"
+level 3:  ML-DSA-65, 3309 bytes,  ctx = "noisecrypt/v1 payload signature"
 ```
 
 Both signatures are always produced and **both must verify**. There is deliberately no
@@ -127,7 +158,8 @@ Reader obligations specific to signatures:
 2. **A signature that is absent is not an error**, because signing is optional.
    Requiring that a container *be* signed is the caller's decision, since only the
    caller knows whether it asked for one.
-3. **Reject unknown flag bits** rather than ignoring them.
+3. **Reject unknown flag bits** rather than ignoring them, and reject bits 0 and 1 set
+   together.
 4. A payload whose flags claim a signature but which is too short to hold one is
    malformed, not unsigned.
 
@@ -143,7 +175,7 @@ Reader obligations specific to signatures:
 |---|---|---|
 | 0 | `b[4]` | Magic, ASCII `NCR1` |
 | 4 | `u8` | Format version, `1` |
-| 5 | `u8` | Mode: `1` passphrase, `2` hybrid |
+| 5 | `u8` | Mode: `1` passphrase, `2` hybrid level 3, `3` hybrid level 5 |
 | 6 | `u8` | Suite: `1` XChaCha20-Poly1305 with HKDF-SHA-512 |
 | 7 | `u8` | Reserved flags, must be `0` |
 | 8 | `u32` | Chunk size, plaintext bytes per chunk |
@@ -179,26 +211,38 @@ half-second test suite into a three-minute one.
 
 Defaults when writing: 3 passes, 128 MiB, 4 lanes.
 
-### 3.3 Hybrid mode, total header 1183 bytes
+### 3.3 Hybrid modes, total header 1663 bytes (mode 3) or 1183 bytes (mode 2)
 
 | Offset | Size | Field |
 |---|---|---|
 | 31 | `b[32]` | Recipient fingerprint, SHA-256 of the public identity |
 | 63 | `b[32]` | Ephemeral X25519 public key |
-| 95 | `b[1088]` | ML-KEM-768 ciphertext |
+| 95 | `b[1568]` or `b[1088]` | ML-KEM-1024 ciphertext (mode 3) or ML-KEM-768 ciphertext (mode 2) |
+
+The mode follows the level of the recipient identity. A reader must not hand a
+ciphertext of one size to a key of the other level, whatever the mode byte claims.
 
 An identity carries four public keys, two for encryption and two for signing, one
 classical and one post-quantum in each pair. Encryption keys cannot sign, so signatures
 required their own pair rather than reusing the existing one.
 
-A public identity is `X25519 ‖ ML-KEM-768 encapsulation ‖ Ed25519 ‖ ML-DSA-65`, that is
-32 + 1184 + 32 + 1952 = **3200 bytes**, rendered as `noisecrypt-public-v1:` followed by
-unpadded base64url, which comes to 4288 characters.
+A public identity is `X25519 ‖ ML-KEM encapsulation ‖ Ed25519 ‖ ML-DSA`:
 
-A private identity is `X25519 scalar ‖ ML-KEM-768 seed ‖ Ed25519 seed ‖ ML-DSA-65 seed`,
-that is 32 + 64 + 32 + 32 = **160 bytes**, rendered with the `noisecrypt-secret-v1:`
-prefix. Seeds rather than expanded keys: an ML-DSA-65 private key is 4032 bytes
-unpacked and 32 as a seed, and expansion is deterministic.
+- level 5: 32 + 1568 + 32 + 2592 = **4224 bytes**, rendered as `noisecrypt-public-v2:`
+  followed by unpadded base64url, 5653 characters in all;
+- level 3: 32 + 1184 + 32 + 1952 = **3200 bytes**, rendered as `noisecrypt-public-v1:`,
+  4288 characters in all.
+
+The two lengths differ, so a raw public identity (inside a signed payload) says its own
+level.
+
+A private identity is `X25519 scalar ‖ ML-KEM seed ‖ Ed25519 seed ‖ ML-DSA seed`, that
+is 32 + 64 + 32 + 32 = **160 bytes** at both levels, rendered with the
+`noisecrypt-secret-v2:` (level 5) or `noisecrypt-secret-v1:` (level 3) prefix. The bytes
+are the same length at both levels, so **the prefix alone carries the level**: the same
+160 bytes under the other prefix are a different identity. Seeds rather than expanded
+keys: an ML-DSA-87 private key is 4896 bytes unpacked and 32 as a seed, and expansion is
+deterministic.
 
 Every component has a size fixed by its algorithm, so identities are fixed width with
 no length prefixes. That is also what makes a layout mismatch fail loudly: an identity
@@ -210,14 +254,16 @@ the secret on load, never read from the stored blob, so a tampered key file cann
 make a receiver advertise a public key that does not match its secret.
 
 ```
-transcript = SHA-512( "noisecrypt/v1 hybrid transcript"
+v = "v2" in mode 3, "v1" in mode 2
+
+transcript = SHA-512( "noisecrypt/" ‖ v ‖ " hybrid transcript"
                     ‖ recipient_public_identity
                     ‖ ephemeral_x25519_public
                     ‖ mlkem_ciphertext )
 
 master = HKDF-SHA-512( ikm  = x25519_shared ‖ mlkem_shared,
                        salt = transcript,
-                       info = "noisecrypt/v1 hybrid master",
+                       info = "noisecrypt/" ‖ v ‖ " hybrid master",
                        len  = 32 )
 ```
 
@@ -313,7 +359,7 @@ implementation can reproduce all of them from this string alone with nothing car
 over from whoever generated them.
 
 A private identity is 160 raw bytes, so the first 160 bytes of the counting pattern
-`00 01 02 ... 9f` form a valid one:
+`00 01 02 ... 9f` form a valid one, at either level depending on the prefix it is given:
 
 ```
 seed (hex, 160 bytes)
@@ -328,15 +374,15 @@ This is a published fixture, not a secret. Anything sealed to it is public.
 
 ### 4.2 Derived values
 
-| Value | Expected |
-|---|---|
-| Private identity length | 160 bytes |
-| Public identity length | 3200 bytes |
-| Public token length | 4288 characters, after the `noisecrypt-public-v1:` prefix and base64url |
-| Signature block length | 3373 bytes |
-| Public identity fingerprint | `efabdb74cfb3b19b0bbd96e685bb3e31e5f6b68a8e15b7018ec98d0db2f5007a` |
+| Value | Level 5 (`noisecrypt-secret-v2:` prefix) | Level 3 (`noisecrypt-secret-v1:` prefix) |
+|---|---|---|
+| Private identity length | 160 bytes | 160 bytes |
+| Public identity length | 4224 bytes | 3200 bytes |
+| Public token length, prefix included | 5653 characters | 4288 characters |
+| Signature block length | 4691 bytes | 3373 bytes |
+| Public identity fingerprint | `30959a34548cca823a0569d2e853548ed09207e16c60973a8df381e646a81722` | `efabdb74cfb3b19b0bbd96e685bb3e31e5f6b68a8e15b7018ec98d0db2f5007a` |
 
-The fingerprint is SHA-256 over the 3200 serialised public bytes. If an implementation
+The fingerprint is SHA-256 over the serialised public bytes. If an implementation
 derives the same identity from the seed and gets a different fingerprint, the layout of
 `§3.3` has been read differently, most likely the key order.
 
@@ -354,6 +400,13 @@ The interoperability guarantee is therefore stated in the direction that can be 
 without weakening anything: **a container produced by any conforming implementation must
 open**. That is what the reference implementation tests, in both modes, signed and
 unsigned, in `internal/crypt/vectors_test.go`.
+
+One frozen file does exist, and it is a compatibility fixture rather than a
+specification vector: `internal/container/testdata/v1-level3-signed.bin`, sealed and
+signed by v0.7.2 with the level 3 reference identity above, before level 5 existed.
+Every later build must open it and name its signer. A fresh container only proves a
+build agrees with itself; this one proves it still agrees with files already in
+circulation. It is sealed to a published identity, so it is public.
 
 Anyone writing a second implementation can pin the same way: derive the identity above,
 confirm the fingerprint, then seal and open against the reference binary in both

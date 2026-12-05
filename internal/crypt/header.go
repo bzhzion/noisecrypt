@@ -30,9 +30,35 @@ const (
 	ModePassphrase Mode = 1
 
 	// ModeHybrid derives the key from an X25519 + ML-KEM-768 key encapsulation
-	// addressed to a recipient identity.
+	// addressed to a level 3 recipient identity.
 	ModeHybrid Mode = 2
+
+	// ModeHybrid1024 is the same construction with ML-KEM-1024, for a level 5
+	// recipient. A new mode rather than a version bump: the mode byte exists so the
+	// format can grow, and a build that predates it refuses mode 3 as unsupported
+	// instead of misreading it.
+	ModeHybrid1024 Mode = 3
 )
+
+// IsHybrid reports whether the mode seals to a recipient identity, at either level.
+// Callers outside this package test this rather than comparing with one mode, which is
+// the comparison that silently missed ModeHybrid1024 when it was added.
+func (m Mode) IsHybrid() bool { return m == ModeHybrid || m == ModeHybrid1024 }
+
+// level is the identity level a hybrid mode addresses.
+func (m Mode) level() Level {
+	if m == ModeHybrid1024 {
+		return Level5
+	}
+	return Level3
+}
+
+func hybridModeFor(l Level) Mode {
+	if l == Level5 {
+		return ModeHybrid1024
+	}
+	return ModeHybrid
+}
 
 // Suite selects the AEAD and KDF. There is exactly one for now; the field exists
 // so a future suite can be added without a format version bump, and so a decoder
@@ -50,7 +76,15 @@ const (
 	headerCommonSize     = 4 + 1 + 1 + 1 + 1 + 4 + noncePrefixSize
 	headerPassphraseSize = headerCommonSize + argonSaltSize + 4 + 4 + 1
 	headerHybridSize     = headerCommonSize + FingerprintSize + x25519PublicKeySize + mlkem.CiphertextSize768
+	headerHybrid1024Size = headerCommonSize + FingerprintSize + x25519PublicKeySize + mlkem.CiphertextSize1024
 )
+
+func kemCiphertextSize(m Mode) int {
+	if m == ModeHybrid1024 {
+		return mlkem.CiphertextSize1024
+	}
+	return mlkem.CiphertextSize768
+}
 
 // DefaultChunkSize is the plaintext size of one STREAM chunk.
 //
@@ -135,6 +169,8 @@ func (h *Header) Size() int {
 		return headerPassphraseSize
 	case ModeHybrid:
 		return headerHybridSize
+	case ModeHybrid1024:
+		return headerHybrid1024Size
 	default:
 		return 0
 	}
@@ -163,7 +199,7 @@ func (h *Header) MarshalBinary() ([]byte, error) {
 		buf = binary.BigEndian.AppendUint32(buf, h.argonTime)
 		buf = binary.BigEndian.AppendUint32(buf, h.argonMemory)
 		buf = append(buf, h.argonLanes)
-	case ModeHybrid:
+	case ModeHybrid, ModeHybrid1024:
 		buf = append(buf, h.recipient[:]...)
 		buf = append(buf, h.ephemeralPub[:]...)
 		buf = append(buf, h.kemCipher...)
@@ -239,16 +275,17 @@ func ParseHeader(b []byte) (*Header, int, error) {
 		}
 		return h, headerPassphraseSize, nil
 
-	case ModeHybrid:
-		if len(b) < headerHybridSize {
+	case ModeHybrid, ModeHybrid1024:
+		size := h.Size()
+		if len(b) < size {
 			return nil, 0, fmt.Errorf("%w: truncated hybrid header", ErrMalformedHeader)
 		}
-		p := b[headerCommonSize:]
+		p := b[headerCommonSize:size]
 		copy(h.recipient[:], p[:FingerprintSize])
 		copy(h.ephemeralPub[:], p[FingerprintSize:FingerprintSize+x25519PublicKeySize])
-		h.kemCipher = make([]byte, mlkem.CiphertextSize768)
+		h.kemCipher = make([]byte, kemCiphertextSize(h.Mode))
 		copy(h.kemCipher, p[FingerprintSize+x25519PublicKeySize:])
-		return h, headerHybridSize, nil
+		return h, size, nil
 
 	default:
 		return nil, 0, fmt.Errorf("%w: mode %d", ErrUnsupported, h.Mode)
@@ -308,6 +345,10 @@ func (h *Header) passphraseMasterKey(passphrase []byte) []byte {
 // newHybridHeader runs the hybrid key encapsulation against a recipient identity
 // and returns the header plus the master key.
 func newHybridHeader(to PublicIdentity, chunkSize uint32) (*Header, []byte, error) {
+	if !to.level.valid() {
+		return nil, nil, errors.New("crypt: recipient identity is empty")
+	}
+
 	ephPriv, err := ecdhX25519Generate()
 	if err != nil {
 		return nil, nil, err
@@ -320,10 +361,10 @@ func newHybridHeader(to PublicIdentity, chunkSize uint32) (*Header, []byte, erro
 	}
 
 	// Lattice half. Encapsulate returns the shared key first, ciphertext second.
-	lattice, kemCipher := to.mlkem.Encapsulate()
+	lattice, kemCipher := to.kem.Encapsulate()
 
 	h := &Header{
-		Mode:      ModeHybrid,
+		Mode:      hybridModeFor(to.level),
 		Suite:     SuiteXChaCha20Poly1305,
 		ChunkSize: chunkSize,
 		recipient: to.Fingerprint(),
@@ -334,7 +375,7 @@ func newHybridHeader(to PublicIdentity, chunkSize uint32) (*Header, []byte, erro
 		return nil, nil, err
 	}
 
-	master, err := hybridMasterKey(classical, lattice, to.Bytes(), h.ephemeralPub[:], kemCipher)
+	master, err := hybridMasterKey(to.level, classical, lattice, to.Bytes(), h.ephemeralPub[:], kemCipher)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -346,6 +387,12 @@ func newHybridHeader(to PublicIdentity, chunkSize uint32) (*Header, []byte, erro
 func (h *Header) openHybridHeader(id *PrivateIdentity) ([]byte, error) {
 	want := id.Public.Fingerprint()
 	if subtle.ConstantTimeCompare(want[:], h.recipient[:]) != 1 {
+		return nil, ErrWrongRecipient
+	}
+	// Unreachable with an honest header, since the fingerprint already pins the
+	// identity and so its level. Checked anyway so a 768 ciphertext is never handed to
+	// a 1024 key or the reverse, whatever the header claims.
+	if h.Mode.level() != id.Public.level {
 		return nil, ErrWrongRecipient
 	}
 
@@ -362,12 +409,12 @@ func (h *Header) openHybridHeader(id *PrivateIdentity) ([]byte, error) {
 	// a deterministic pseudo-random key instead, so an attacker learns nothing from
 	// timing or error behaviour. A mismatch therefore surfaces later, as an AEAD
 	// authentication failure on the first chunk. That is the intended shape.
-	lattice, err := id.mlkem.Decapsulate(h.kemCipher)
+	lattice, err := id.kem.Decapsulate(h.kemCipher)
 	if err != nil {
 		return nil, fmt.Errorf("%w: ML-KEM ciphertext: %v", ErrMalformedHeader, err)
 	}
 
-	return hybridMasterKey(classical, lattice, id.Public.Bytes(), h.ephemeralPub[:], h.kemCipher)
+	return hybridMasterKey(id.Public.level, classical, lattice, id.Public.Bytes(), h.ephemeralPub[:], h.kemCipher)
 }
 
 // hybridMasterKey combines the two shared secrets.
@@ -381,18 +428,26 @@ func (h *Header) openHybridHeader(id *PrivateIdentity) ([]byte, error) {
 // stops an attacker who can rewrite header bytes from steering two parties onto
 // different keys, and gives the exchange contributory behaviour it would not have
 // from the raw secrets alone.
-func hybridMasterKey(classical, lattice, recipientPub, ephemeralPub, kemCipher []byte) ([]byte, error) {
+//
+// Each level has its own labels, so the two constructions are domain separated even
+// though they share every other step.
+func hybridMasterKey(level Level, classical, lattice, recipientPub, ephemeralPub, kemCipher []byte) ([]byte, error) {
+	version := "v1"
+	if level == Level5 {
+		version = "v2"
+	}
+
 	ikm := make([]byte, 0, len(classical)+len(lattice))
 	ikm = append(ikm, classical...)
 	ikm = append(ikm, lattice...)
 
 	transcript := sha512.New()
-	transcript.Write([]byte("noisecrypt/v1 hybrid transcript"))
+	transcript.Write([]byte("noisecrypt/" + version + " hybrid transcript"))
 	transcript.Write(recipientPub)
 	transcript.Write(ephemeralPub)
 	transcript.Write(kemCipher)
 
-	master, err := hkdf.Key(sha512.New, ikm, transcript.Sum(nil), "noisecrypt/v1 hybrid master", 32)
+	master, err := hkdf.Key(sha512.New, ikm, transcript.Sum(nil), "noisecrypt/"+version+" hybrid master", 32)
 	if err != nil {
 		return nil, fmt.Errorf("crypt: deriving hybrid master key: %w", err)
 	}

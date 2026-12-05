@@ -37,12 +37,12 @@ func TestKeygenStoresAndOpenFindsWithoutBeingTold(t *testing.T) {
 	if !strings.HasPrefix(strings.TrimSpace(string(stored)), "noisecrypt-locked-v1:") {
 		t.Fatalf("the stored identity is not locked: %.40s", stored)
 	}
-	if strings.Contains(string(stored), "noisecrypt-secret-v1:") {
+	if strings.Contains(string(stored), "noisecrypt-secret-v") {
 		t.Fatal("the stored file contains the identity in the clear")
 	}
 
 	// The public half is printed, since it has to be shared and is not in the file.
-	if !strings.Contains(stdout, "noisecrypt-public-v1:") {
+	if !strings.Contains(stdout, "noisecrypt-public-v") {
 		t.Error("keygen did not print the public identity")
 	}
 
@@ -156,7 +156,7 @@ func publicFrom(t *testing.T, output string) string {
 	t.Helper()
 	for _, line := range strings.Split(output, "\n") {
 		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "noisecrypt-public-v1:") {
+		if strings.HasPrefix(line, "noisecrypt-public-v") {
 			return line
 		}
 	}

@@ -40,7 +40,7 @@ type SealOptions struct {
 	// Passphrase selects ModePassphrase.
 	Passphrase []byte
 
-	// Recipient selects ModeHybrid.
+	// Recipient selects ModeHybrid1024 or ModeHybrid, following the recipient's level.
 	Recipient *PublicIdentity
 
 	// KDF overrides the Argon2id cost in passphrase mode. Ignored otherwise.
@@ -225,7 +225,7 @@ func masterKeyFor(header *Header, opts OpenOptions) ([]byte, error) {
 			return nil, errors.New("crypt: container is passphrase sealed, no passphrase supplied")
 		}
 		return header.passphraseMasterKey(opts.Passphrase), nil
-	case ModeHybrid:
+	case ModeHybrid, ModeHybrid1024:
 		if opts.Identity == nil {
 			return nil, errors.New("crypt: container is sealed to an identity, no private identity supplied")
 		}

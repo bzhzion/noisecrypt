@@ -6,16 +6,33 @@ import (
 	"fmt"
 
 	"github.com/cloudflare/circl/sign/mldsa/mldsa65"
+	"github.com/cloudflare/circl/sign/mldsa/mldsa87"
 )
 
-// SignatureSize is the length of a signature block: one Ed25519 signature followed by
-// one ML-DSA-65 signature.
-const SignatureSize = ed25519.SignatureSize + mldsa65.SignatureSize
+// Signature block sizes: one Ed25519 signature followed by one ML-DSA signature, whose
+// parameter set follows the level of the signer.
+const (
+	SignatureSizeLevel3 = ed25519.SignatureSize + mldsa65.SignatureSize
+	SignatureSizeLevel5 = ed25519.SignatureSize + mldsa87.SignatureSize
+)
 
 // signContext is the domain separator. It goes in ML-DSA's context parameter and is
 // prepended to what Ed25519 signs, so a signature made by this tool can never be
 // mistaken for, or replayed as, a signature made by anything else using the same key.
-const signContext = "noisecrypt/v1 payload signature"
+//
+// Each level has its own, so a signature can never be carried from one level to the
+// other even by an implementation that gets the length checks wrong.
+const (
+	signContext  = "noisecrypt/v1 payload signature"
+	signContext5 = "noisecrypt/v2 payload signature"
+)
+
+func (l Level) signContext() string {
+	if l == Level3 {
+		return signContext
+	}
+	return signContext5
+}
 
 var (
 	// ErrBadSignature is returned when a signature is present and does not verify.
@@ -30,7 +47,7 @@ var (
 //
 // # Both signatures, always
 //
-// Ed25519 and ML-DSA-65 are both applied and both must verify. The reasoning mirrors
+// Ed25519 and ML-DSA are both applied and both must verify. The reasoning mirrors
 // the key exchange: Ed25519 is old, well studied and falls to a quantum computer;
 // ML-DSA resists quantum attack and is young enough that its security estimates still
 // move. Requiring both means an attacker needs to break both.
@@ -52,21 +69,28 @@ func Sign(payload []byte, recipient [FingerprintSize]byte, id *PrivateIdentity) 
 		return nil, errors.New("crypt: signing needs a private identity")
 	}
 
-	msg := signedMessage(payload, recipient, id.Public.Bytes())
+	level := id.Public.level
+	ctx := level.signContext()
+	msg := signedMessage(ctx, payload, recipient, id.Public.Bytes())
 
-	out := make([]byte, 0, SignatureSize)
-	out = append(out, ed25519.Sign(id.ed25519, msg)...)
+	out := make([]byte, ed25519.SignatureSize, level.SignatureSize())
+	copy(out, ed25519.Sign(id.ed25519, msg))
+	out = out[:level.SignatureSize()]
+	sig := out[ed25519.SignatureSize:]
 
-	sig := make([]byte, mldsa65.SignatureSize)
 	// randomized: true asks for the hedged variant, which mixes fresh randomness into
 	// the signature. The deterministic variant is also sound, but hedging is the
 	// recommended default because it degrades more gracefully if the platform's
 	// randomness is poor rather than catastrophically if a nonce ever repeats.
-	if err := mldsa65.SignTo(id.mldsa, msg, []byte(signContext), true, sig); err != nil {
+	var err error
+	if level == Level3 {
+		err = mldsa65.SignTo(id.mldsa65, msg, []byte(ctx), true, sig)
+	} else {
+		err = mldsa87.SignTo(id.mldsa87, msg, []byte(ctx), true, sig)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("crypt: ML-DSA signing: %w", err)
 	}
-	out = append(out, sig...)
-
 	return out, nil
 }
 
@@ -76,17 +100,28 @@ func Sign(payload []byte, recipient [FingerprintSize]byte, id *PrivateIdentity) 
 // out of two: a caller who would settle for the classical signature alone has thrown
 // away the reason for having the other.
 func Verify(payload []byte, recipient [FingerprintSize]byte, signer PublicIdentity, signature []byte) error {
-	if len(signature) != SignatureSize {
-		return fmt.Errorf("%w: signature block is %d bytes, expected %d",
-			ErrBadSignature, len(signature), SignatureSize)
+	level := signer.level
+	if !level.valid() {
+		return fmt.Errorf("%w: signer identity is empty", ErrBadSignature)
+	}
+	if len(signature) != level.SignatureSize() {
+		return fmt.Errorf("%w: signature block is %d bytes, expected %d for a %s signer",
+			ErrBadSignature, len(signature), level.SignatureSize(), level)
 	}
 
-	msg := signedMessage(payload, recipient, signer.Bytes())
+	ctx := level.signContext()
+	msg := signedMessage(ctx, payload, recipient, signer.Bytes())
 
 	if !ed25519.Verify(signer.ed25519, msg, signature[:ed25519.SignatureSize]) {
 		return fmt.Errorf("%w: Ed25519 half", ErrBadSignature)
 	}
-	if !mldsa65.Verify(signer.mldsa, msg, []byte(signContext), signature[ed25519.SignatureSize:]) {
+	var ok bool
+	if level == Level3 {
+		ok = mldsa65.Verify(signer.mldsa65, msg, []byte(ctx), signature[ed25519.SignatureSize:])
+	} else {
+		ok = mldsa87.Verify(signer.mldsa87, msg, []byte(ctx), signature[ed25519.SignatureSize:])
+	}
+	if !ok {
 		return fmt.Errorf("%w: ML-DSA half", ErrBadSignature)
 	}
 	return nil
@@ -110,9 +145,9 @@ func Verify(payload []byte, recipient [FingerprintSize]byte, signer PublicIdenti
 // would see "signed by Alice", correctly, next to encryption keys belonging to the
 // attacker, and a reply composed from that identity would go to the attacker instead of
 // to Alice. Binding the whole identity closes it: every byte of it is now signed.
-func signedMessage(payload []byte, recipient [FingerprintSize]byte, signer []byte) []byte {
-	msg := make([]byte, 0, len(signContext)+len(signer)+FingerprintSize+len(payload))
-	msg = append(msg, signContext...)
+func signedMessage(ctx string, payload []byte, recipient [FingerprintSize]byte, signer []byte) []byte {
+	msg := make([]byte, 0, len(ctx)+len(signer)+FingerprintSize+len(payload))
+	msg = append(msg, ctx...)
 	msg = append(msg, signer...)
 	msg = append(msg, recipient[:]...)
 	msg = append(msg, payload...)

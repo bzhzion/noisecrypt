@@ -17,7 +17,7 @@ import (
 //
 // So a stored identity comes in two shapes, and both are ordinary text:
 //
-//	noisecrypt-secret-v1:...     the identity itself, readable by anyone holding the file
+//	noisecrypt-secret-v2:...     the identity itself (v1 for a level 3 identity), readable by anyone holding the file
 //	noisecrypt-locked-v1:...     the same identity, sealed under a passphrase
 //
 // The locked shape is not a new format. It is the container this tool already builds for

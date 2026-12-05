@@ -336,7 +336,7 @@ func open(req sealRequest, sealed []byte) (container.Opened, int, error) {
 	var opts crypt.OpenOptions
 	var recipient [crypt.FingerprintSize]byte
 
-	if header.Mode == crypt.ModeHybrid {
+	if header.Mode.IsHybrid() {
 		if req.signWith == "" {
 			return container.Opened{}, http.StatusBadRequest,
 				fmt.Errorf("this container is sealed to an identity; supply the private identity")

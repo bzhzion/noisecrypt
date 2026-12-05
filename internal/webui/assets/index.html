@@ -61,7 +61,7 @@
 
       <label for="seal-to">Or a recipient's public identity</label>
       <textarea id="seal-to" name="to" rows="2" spellcheck="false"
-                placeholder="noisecrypt-public-v1:..."></textarea>
+                placeholder="noisecrypt-public-v2:..."></textarea>
     </fieldset>
 
     <fieldset>
@@ -69,7 +69,7 @@
 
       <label for="seal-sign">Sign with your private identity</label>
       <textarea id="seal-sign" name="sign" rows="2" spellcheck="false"
-                placeholder="noisecrypt-secret-v1:..."></textarea>
+                placeholder="noisecrypt-secret-v2:..."></textarea>
       <p class="hint">Proves you produced it. Leave empty to stay anonymous.</p>
 
       <label class="inline">
@@ -94,7 +94,7 @@
 
     <label for="open-key">Or your private identity</label>
     <textarea id="open-key" name="sign" rows="2" spellcheck="false"
-              placeholder="noisecrypt-secret-v1:..."></textarea>
+              placeholder="noisecrypt-secret-v2:..."></textarea>
 
     <fieldset>
       <legend>Demand a signature</legend>
@@ -104,7 +104,7 @@
       </label>
       <label for="open-from">And that it be signed by this identity</label>
       <textarea id="open-from" name="from" rows="2" spellcheck="false"
-                placeholder="noisecrypt-public-v1:..."></textarea>
+                placeholder="noisecrypt-public-v2:..."></textarea>
       <p class="hint">
         Leave both empty and you will be told who signed it, if anyone did, and given the
         file either way. Fill one in and an unsigned or wrongly signed container is
@@ -137,14 +137,14 @@
              minlength="8" placeholder="at least 8 characters">
       <label for="enc-to">Or a recipient's public identity</label>
       <textarea id="enc-to" name="to" rows="2" spellcheck="false"
-                placeholder="noisecrypt-public-v1:..."></textarea>
+                placeholder="noisecrypt-public-v2:..."></textarea>
     </fieldset>
 
     <fieldset>
       <legend>Optional</legend>
       <label for="enc-sign">Sign with your private identity</label>
       <textarea id="enc-sign" name="sign" rows="2" spellcheck="false"
-                placeholder="noisecrypt-secret-v1:..."></textarea>
+                placeholder="noisecrypt-secret-v2:..."></textarea>
       <label class="inline">
         <input type="checkbox" id="enc-nocompress" name="noCompress" value="1">
         Skip compression, for input that is already compressed
@@ -186,7 +186,7 @@
 
     <label for="dec-key">Or your private identity</label>
     <textarea id="dec-key" name="sign" rows="2" spellcheck="false"
-              placeholder="noisecrypt-secret-v1:..."></textarea>
+              placeholder="noisecrypt-secret-v2:..."></textarea>
 
     <fieldset>
       <legend>Demand a signature</legend>
@@ -196,7 +196,7 @@
       </label>
       <label for="dec-from">And that it be signed by this identity</label>
       <textarea id="dec-from" name="from" rows="2" spellcheck="false"
-                placeholder="noisecrypt-public-v1:..."></textarea>
+                placeholder="noisecrypt-public-v2:..."></textarea>
     </fieldset>
 
     <button type="submit" class="btn btn-primary">Decode</button>

@@ -38,7 +38,7 @@ func TestKeygenWritesThePublicHalfBesideThePrivateOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(strings.TrimSpace(string(contenu)), "noisecrypt-public-v1:") {
+	if !strings.HasPrefix(strings.TrimSpace(string(contenu)), "noisecrypt-public-v") {
 		t.Errorf("le fichier public ne contient pas une identite publique: %.40s", contenu)
 	}
 	if strings.Contains(string(contenu), "noisecrypt-locked") {

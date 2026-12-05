@@ -172,7 +172,8 @@ func TestStrippingTheSignatureIsDetectable(t *testing.T) {
 	}
 
 	// Keep the flag, drop the block: must fail rather than ignore the flag.
-	truncated := packed[:len(packed)-crypt.SignatureSize-crypt.PublicIdentitySize]
+	level := alice.Public.Level()
+	truncated := packed[:len(packed)-level.SignatureSize()-level.PublicIdentitySize()]
 	if _, err := Open(truncated, fp); err == nil {
 		t.Fatal("a payload claiming a signature it does not carry was accepted")
 	}

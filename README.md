@@ -354,14 +354,14 @@ not verified. Where something has not been tested, the tool says so.
 
 ### And the cryptography is current, which is table stakes rather than a boast
 
-Key exchange is hybrid X25519 and ML-KEM-768, so breaking it means breaking both. That is
+Key exchange is hybrid X25519 and ML-KEM-1024, so breaking it means breaking both. That is
 the right way to do it in 2026, and it is **not a differentiator**: the good file encryption
 tools got there too. [age](https://github.com/FiloSottile/age) ships post-quantum recipients,
 [Kryptor](https://www.kryptor.co.uk/) has hybrid ML-KEM key exchange. If that is all you
 need, use one of those; they are excellent and they are open source.
 
 Where NoiseCrypt goes a step further is signatures, which are hybrid too, Ed25519 and
-ML-DSA-65, both produced and both required. `age` has no signatures at all by design, and
+ML-DSA-87, both produced and both required. `age` has no signatures at all by design, and
 Kryptor's are classical Ed25519. Worth knowing, not worth a headline.
 
 The point of saying this plainly: a project that oversells its cryptography invites you to
@@ -455,13 +455,18 @@ The reference list, for anyone who wants to check rather than take a word for it
 is exotic and that is the intention: a video codec is an unusual thing to build, a
 cryptographic primitive is not, and this project wrote none of the latter.
 
-**Key exchange** is hybrid X25519 and ML-KEM-768 (FIPS 203). Both shared secrets go into one
+**Key exchange** is hybrid X25519 and ML-KEM-1024 (FIPS 203). Both shared secrets go into one
 transcript, so the result is safe as long as *either* holds. This is the standard approach
 to post-quantum migration and several good tools do it; see
 [the note above](#and-the-cryptography-is-current-which-is-table-stakes-rather-than-a-boast).
 
-**Signatures**, when you use them, are hybrid Ed25519 and ML-DSA-65 (FIPS 204). Both produced,
+**Signatures**, when you use them, are hybrid Ed25519 and ML-DSA-87 (FIPS 204). Both produced,
 both required to verify.
+
+Both are at NIST's highest level, 5, since v0.8.0. Identities made before that use ML-KEM-768
+and ML-DSA-65 (level 3); they keep working, as recipients and as signers, and every container
+already made still opens. To move to level 5, generate a new identity and hand out its new
+public token; nothing forces you to.
 
 **The container** is XChaCha20-Poly1305 in chunks, so a damaged byte spoils one chunk instead
 of the whole file. **Passphrases** go through Argon2id, which makes each guess expensive.

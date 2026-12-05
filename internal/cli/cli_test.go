@@ -130,7 +130,7 @@ func TestRoundTripHybridViaKeygen(t *testing.T) {
 	// copy it out of their terminal.
 	var pub string
 	for _, line := range strings.Split(env.stdout.String(), "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "noisecrypt-public-v1:") {
+		if strings.HasPrefix(strings.TrimSpace(line), "noisecrypt-public-v") {
 			pub = strings.TrimSpace(line)
 		}
 	}

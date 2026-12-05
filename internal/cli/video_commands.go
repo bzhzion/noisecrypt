@@ -692,8 +692,8 @@ func openSealed(env *Env, sealed []byte, o openOptions, pass *passphraseSource) 
 	var opts crypt.OpenOptions
 	var recipient [crypt.FingerprintSize]byte
 
-	switch header.Mode {
-	case crypt.ModeHybrid:
+	switch {
+	case header.Mode.IsHybrid():
 		// No -identity is no longer an error: the stored identity is consulted, which
 		// is the whole point of having a default location.
 		id, err := resolveIdentity(env, o.identity, o.unlock)
@@ -752,7 +752,7 @@ func checkSigner(opened container.Opened, o openOptions) error {
 // reportSigner tells the user what the signature did or did not prove. Saying nothing
 // when a container is unsigned would let the absence pass for a pass.
 //
-// The short fingerprint, not the full token: 4288 characters on every successful decode
+// The short fingerprint, not the full token: thousands of characters on every successful decode
 // would bury the rest of the output and train people to skip it.
 func reportSigner(env *Env, opened container.Opened) {
 	if opened.Signer == nil {

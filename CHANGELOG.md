@@ -12,6 +12,25 @@ patched by CI at tag time and are never committed with a real version number.
 
 ### Ajouté
 
+- **Niveau de sécurité 5 par défaut : ML-KEM-1024 et ML-DSA-87.** Toute nouvelle identité
+  (`keygen`, interface) est désormais au niveau 5 de NIST, le plus haut, au lieu du niveau 3
+  (ML-KEM-768, ML-DSA-65). Motif : les résultats quantiques d'Anthropic sur les réseaux
+  euclidiens structurés (30 novembre 2026) et l'avis du Cryptography Incident Review Group, qui
+  recommande le niveau le plus haut que l'application supporte. Ces résultats ne menacent aucun
+  des deux niveaux, et le niveau 5 n'est pas une parade spécifique (le degré de l'anneau reste
+  256) : c'est de la marge, pour quelques kilo-octets par conteneur.
+  - **Rien ne casse.** Les identités de niveau 3 restent lues et utilisables, comme destinataires
+    et comme signataires ; un conteneur suit le niveau de son destinataire et une signature celui
+    de son signataire. Tout fichier déjà produit s'ouvre toujours, prouvé par un fichier témoin
+    figé, scellé et signé par v0.7.2 (`internal/container/testdata/v1-level3-signed.bin`).
+  - **Format** (`docs/FORMAT.md`) : jetons `noisecrypt-public-v2:` et `noisecrypt-secret-v2:`
+    (5653 caractères pour le public), en-tête de mode `3` (1663 octets), bit 1 des drapeaux du
+    contenu pour une signature de niveau 5 (4691 octets), libellés `noisecrypt/v2` séparés de
+    ceux du niveau 3. Une version antérieure refuse ces formes comme non prises en charge au
+    lieu de les mal lire.
+  - Pour passer au niveau 5, générer une nouvelle identité et redonner son jeton public. Rien ne
+    l'impose.
+
 - **Pacman package** (`pacman.breizhzion.com`, `noisecrypt-bin`) : new `packaging/pacman/noisecrypt-bin/PKGBUILD` and `scripts/preparer-pkgbuild.py`, published through a dedicated forced-command key (`AXOLOTL_PACMAN_KEY`) that can only publish this package. No icon/.desktop entry, noisecrypt being CLI-only.
 
 ### Modifié

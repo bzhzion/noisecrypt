@@ -17,7 +17,8 @@
 //
 // # Hybrid, never lattice-only
 //
-// Recipient mode runs X25519 and ML-KEM-768 (FIPS 203) side by side and feeds both
+// Recipient mode runs X25519 and ML-KEM-1024 (FIPS 203; ML-KEM-768 for a level 3
+// identity made before v0.8.0) side by side and feeds both
 // shared secrets into a single HKDF transcript. The result stays secure as long as
 // *either* primitive holds. ML-KEM is young and its security estimates still move;
 // X25519 is old and falls to a quantum computer. Betting on one alone means betting

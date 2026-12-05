@@ -20,7 +20,7 @@ func keypair(t *testing.T, env *testEnv, dir, name string) (keyFile, pub string)
 	env.run(t, "keygen", "-out", keyFile, "-no-passphrase")
 
 	for _, line := range strings.Split(env.stdout.String(), "\n") {
-		if s := strings.TrimSpace(line); strings.HasPrefix(s, "noisecrypt-public-v1:") {
+		if s := strings.TrimSpace(line); strings.HasPrefix(s, "noisecrypt-public-v") {
 			pub = s
 		}
 	}
@@ -171,7 +171,7 @@ func TestSignerIsReportedShort(t *testing.T) {
 	env.run(t, "open", "-in", sealed, "-out", filepath.Join(dir, "a.txt"), "-identity", bobKey)
 
 	out := env.stdout.String()
-	if strings.Contains(out, "noisecrypt-public-v1:") {
+	if strings.Contains(out, "noisecrypt-public-v") {
 		t.Fatal("the full identity token was printed on a successful decode")
 	}
 	// Four groups of four hex characters.

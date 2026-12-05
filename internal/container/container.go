@@ -63,8 +63,25 @@ var (
 	ErrUnsupportedPayload = errors.New("container: unsupported payload")
 )
 
-// flagSigned marks a payload that carries a signature block.
-const flagSigned = 1 << 0
+// flagSigned marks a payload that carries a signature block from a level 3 identity
+// (ML-DSA-65), flagSignedLevel5 one from a level 5 identity (ML-DSA-87). At most one is
+// set. The flag, not the length, says which, because the block is cut from the end of
+// the payload before anything else is parsed and its size must be known up front.
+//
+// A build that predates level 5 refuses the second flag as unknown, which is the loud
+// failure wanted.
+const (
+	flagSigned       = 1 << 0
+	flagSignedLevel5 = 1 << 1
+	knownFlags       = flagSigned | flagSignedLevel5
+)
+
+func signedFlagFor(l crypt.Level) byte {
+	if l == crypt.Level5 {
+		return flagSignedLevel5
+	}
+	return flagSigned
+}
 
 // PackOptions configures packing. Signing is opt-in: leave Signer nil and the payload
 // carries no signature block at all, which is the default and costs nothing.
@@ -226,7 +243,7 @@ func PackWith(opts PackOptions, data []byte) ([]byte, error) {
 
 	var flags byte
 	if opts.Signer != nil {
-		flags |= flagSigned
+		flags |= signedFlagFor(opts.Signer.Public.Level())
 	}
 
 	out := make([]byte, 0, 4+1+1+1+2+len(nameBytes)+8+8+8+len(body))
@@ -307,16 +324,24 @@ func Open(payload []byte, recipient [crypt.FingerprintSize]byte) (Opened, error)
 	}
 
 	flags := payload[6]
-	if flags&^byte(flagSigned) != 0 {
+	if flags&^byte(knownFlags) != 0 {
 		return Opened{}, fmt.Errorf("%w: unknown payload flags %#x", ErrUnsupportedPayload, flags)
+	}
+	if flags&knownFlags == knownFlags {
+		return Opened{}, fmt.Errorf("%w: payload claims two signature levels at once", ErrMalformedPayload)
 	}
 
 	// Split the signature block off before parsing anything else, so the rest of the
 	// parser sees exactly the bytes the signature covers.
 	signed := payload
 	var signer *crypt.PublicIdentity
-	if flags&flagSigned != 0 {
-		const blockSize = crypt.PublicIdentitySize + crypt.SignatureSize
+	if flags&knownFlags != 0 {
+		level := crypt.Level3
+		if flags&flagSignedLevel5 != 0 {
+			level = crypt.Level5
+		}
+		idSize := level.PublicIdentitySize()
+		blockSize := idSize + level.SignatureSize()
 		if len(payload) < fixedPrefix+blockSize {
 			return Opened{}, fmt.Errorf("%w: payload claims a signature but is too short", ErrMalformedPayload)
 		}
@@ -324,11 +349,11 @@ func Open(payload []byte, recipient [crypt.FingerprintSize]byte) (Opened, error)
 		signed = payload[:cut]
 		block := payload[cut:]
 
-		id, err := crypt.ParsePublicIdentityBytes(block[:crypt.PublicIdentitySize])
+		id, err := crypt.ParsePublicIdentityBytes(block[:idSize])
 		if err != nil {
 			return Opened{}, err
 		}
-		if err := crypt.Verify(signed, recipient, id, block[crypt.PublicIdentitySize:]); err != nil {
+		if err := crypt.Verify(signed, recipient, id, block[idSize:]); err != nil {
 			return Opened{}, err
 		}
 		signer = &id

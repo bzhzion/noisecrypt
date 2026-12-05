@@ -19,7 +19,7 @@ const vectorSeedHex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1
 	"606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f" +
 	"808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
 
-// vectorIdentity rebuilds the published test identity from its seed.
+// vectorIdentity rebuilds the published level 3 test identity from its seed.
 //
 // A private identity is the X25519 scalar followed by three seeds, so a fixed byte
 // string of the right length is a valid one. That is a property worth having: it means
@@ -27,12 +27,25 @@ const vectorSeedHex = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1
 // state carried over from whoever produced them.
 func vectorIdentity(t *testing.T) *PrivateIdentity {
 	t.Helper()
+	return vectorIdentityAt(t, privateIdentityPrefix)
+}
+
+// vectorIdentity5 is the level 5 identity built from the same seed. The private bytes
+// are identical; the token prefix alone selects the level, so the two vectors also pin
+// that the prefix, and nothing else, decides it.
+func vectorIdentity5(t *testing.T) *PrivateIdentity {
+	t.Helper()
+	return vectorIdentityAt(t, privateIdentityPrefix5)
+}
+
+func vectorIdentityAt(t *testing.T, prefix string) *PrivateIdentity {
+	t.Helper()
 
 	raw, err := hex.DecodeString(vectorSeedHex)
 	if err != nil {
 		t.Fatalf("decoding the vector seed: %v", err)
 	}
-	token := privateIdentityPrefix + base64.RawURLEncoding.EncodeToString(raw[:PrivateIdentitySize])
+	token := prefix + base64.RawURLEncoding.EncodeToString(raw[:PrivateIdentitySize])
 	id, err := ParsePrivateIdentity(token)
 	if err != nil {
 		t.Fatalf("building the vector identity: %v", err)
@@ -73,8 +86,12 @@ func TestPublishedVectorsAreStable(t *testing.T) {
 			got, want int
 		}{
 			{"private identity", PrivateIdentitySize, 160},
-			{"public identity", PublicIdentitySize, 3200},
-			{"signature block", SignatureSize, 3373},
+			{"level 3 public identity", PublicIdentitySizeLevel3, 3200},
+			{"level 3 signature block", SignatureSizeLevel3, 3373},
+			{"level 5 public identity", PublicIdentitySizeLevel5, 4224},
+			{"level 5 signature block", SignatureSizeLevel5, 4691},
+			{"level 3 hybrid header", headerHybridSize, 1183},
+			{"level 5 hybrid header", headerHybrid1024Size, 1663},
 		} {
 			if c.got != c.want {
 				t.Errorf("%s is %d bytes, the spec says %d", c.what, c.got, c.want)
@@ -85,22 +102,41 @@ func TestPublishedVectorsAreStable(t *testing.T) {
 		if got := len(id.Bytes()); got != PrivateIdentitySize {
 			t.Errorf("encoded private identity is %d bytes, the constant says %d", got, PrivateIdentitySize)
 		}
-		if got := len(id.Public.Bytes()); got != PublicIdentitySize {
-			t.Errorf("encoded public identity is %d bytes, the constant says %d", got, PublicIdentitySize)
+		if got := len(id.Public.Bytes()); got != PublicIdentitySizeLevel3 {
+			t.Errorf("encoded level 3 public identity is %d bytes, the constant says %d", got, PublicIdentitySizeLevel3)
 		}
 		if got := len(id.Public.String()); got != 4288 {
-			t.Errorf("public token is %d characters, the spec says 4288", got)
+			t.Errorf("level 3 public token is %d characters, the spec says 4288", got)
+		}
+
+		id5 := vectorIdentity5(t)
+		if got := len(id5.Bytes()); got != PrivateIdentitySize {
+			t.Errorf("encoded level 5 private identity is %d bytes, the constant says %d", got, PrivateIdentitySize)
+		}
+		if got := len(id5.Public.Bytes()); got != PublicIdentitySizeLevel5 {
+			t.Errorf("encoded level 5 public identity is %d bytes, the constant says %d", got, PublicIdentitySizeLevel5)
+		}
+		if got := len(id5.Public.String()); got != 5653 {
+			t.Errorf("level 5 public token is %d characters, the spec says 5653", got)
 		}
 	})
 
 	t.Run("fingerprint is the published one", func(t *testing.T) {
 		// If this changes, either the identity layout changed or the fingerprint
 		// definition did. Both are format breaks and both must be deliberate.
-		const want = "efabdb74cfb3b19b0bbd96e685bb3e31e5f6b68a8e15b7018ec98d0db2f5007a"
-		fp := id.Public.Fingerprint()
-		if got := hex.EncodeToString(fp[:]); got != want {
-			t.Errorf("fingerprint is %s\nthe published vector is %s\n"+
-				"if this is intentional, update docs/FORMAT.md and say why in the changelog", got, want)
+		for _, c := range []struct {
+			what string
+			id   *PrivateIdentity
+			want string
+		}{
+			{"level 3", id, "efabdb74cfb3b19b0bbd96e685bb3e31e5f6b68a8e15b7018ec98d0db2f5007a"},
+			{"level 5", vectorIdentity5(t), "30959a34548cca823a0569d2e853548ed09207e16c60973a8df381e646a81722"},
+		} {
+			fp := c.id.Public.Fingerprint()
+			if got := hex.EncodeToString(fp[:]); got != c.want {
+				t.Errorf("%s fingerprint is %s\nthe published vector is %s\n"+
+					"if this is intentional, update docs/FORMAT.md and say why in the changelog", c.what, got, c.want)
+			}
 		}
 	})
 }
@@ -155,10 +191,48 @@ func TestSealedVectorsStillOpen(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Sign: %v", err)
 		}
-		if len(sig) != SignatureSize {
-			t.Fatalf("signature is %d bytes, expected %d", len(sig), SignatureSize)
+		if len(sig) != SignatureSizeLevel3 {
+			t.Fatalf("signature is %d bytes, expected %d", len(sig), SignatureSizeLevel3)
 		}
 		if err := Verify(payload, recipient, id.Public, sig); err != nil {
+			t.Fatalf("Verify: %v", err)
+		}
+	})
+
+	id5 := vectorIdentity5(t)
+
+	t.Run("recipient mode, level 5", func(t *testing.T) {
+		sealed, err := Seal(payload, SealOptions{Recipient: &id5.Public})
+		if err != nil {
+			t.Fatalf("Seal: %v", err)
+		}
+		h, _, err := ParseHeader(sealed)
+		if err != nil {
+			t.Fatalf("ParseHeader: %v", err)
+		}
+		if h.Mode != ModeHybrid1024 {
+			t.Fatalf("a level 5 recipient produced mode %d, expected %d", h.Mode, ModeHybrid1024)
+		}
+		got, err := Open(sealed, OpenOptions{Identity: id5})
+		if err != nil {
+			t.Fatalf("Open: %v", err)
+		}
+		if !bytes.Equal(got, payload) {
+			t.Fatal("payload mismatch")
+		}
+	})
+
+	t.Run("signature over a fixed message, level 5", func(t *testing.T) {
+		recipient := id5.Public.Fingerprint()
+
+		sig, err := Sign(payload, recipient, id5)
+		if err != nil {
+			t.Fatalf("Sign: %v", err)
+		}
+		if len(sig) != SignatureSizeLevel5 {
+			t.Fatalf("signature is %d bytes, expected %d", len(sig), SignatureSizeLevel5)
+		}
+		if err := Verify(payload, recipient, id5.Public, sig); err != nil {
 			t.Fatalf("Verify: %v", err)
 		}
 	})

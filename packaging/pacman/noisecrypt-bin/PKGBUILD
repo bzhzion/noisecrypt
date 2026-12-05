@@ -21,7 +21,7 @@ _pkgver=0.0.0
 # sur bzhzion/justmakeq, corrige ici a la meme occasion (fusion du 2026-12-02).
 pkgver=${_pkgver//-/}
 pkgrel=1
-pkgdesc="Chiffre un fichier en conteneur a porter en video (X25519 + ML-KEM-768)"
+pkgdesc="Chiffre un fichier en conteneur a porter en video (X25519 + ML-KEM-1024)"
 arch=('x86_64')
 url="https://breizhzion.com"
 license=('custom')

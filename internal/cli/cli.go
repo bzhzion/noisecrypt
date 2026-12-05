@@ -80,7 +80,7 @@ func DefaultEnv() *Env {
 var commands = []command{
 	{"encode", "encrypt a file and carry it as video", runEncode},
 	{"decode", "recover a file from a video", runDecode},
-	{"keygen", "generate a hybrid X25519 + ML-KEM-768 identity", runKeygen},
+	{"keygen", "generate a hybrid X25519 + ML-KEM-1024 identity", runKeygen},
 	{"identity", "show the identity on this machine: its public half and fingerprint", runIdentity},
 	{"seal", "encrypt a file into a .ncry container, without the video step", runSeal},
 	{"open", "decrypt a .ncry container back to the original file", runOpen},
