@@ -41,6 +41,7 @@ patched by CI at tag time and are never committed with a real version number.
 
 ### Corrigé
 
+- Publication apt et pacman : appel de `bzhzion/workflows-public` au lieu du dépôt privé `bzhzion/workflows`. Un dépôt public ne peut pas appeler un workflow réutilisable privé : GitHub refusait tout `release.yml` (« workflow was not found ») et la release ne partait pas.
 - `packaging/pacman/noisecrypt-bin/PKGBUILD`: version sorting for pacman, the hyphen is stripped and not replaced with `_` (which sorts after the stable version instead of before for a `beta`/`rc`). Fix proven on `bzhzion/justmakeq`, propagated here.
 
 - **Politique de confidentialité, `noisecrypt.breizhzion.com/privacy`** (anglais puis français),

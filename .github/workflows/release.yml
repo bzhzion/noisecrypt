@@ -504,7 +504,7 @@ jobs:
   # was ever selected, a gap only noticed when generalising this workflow).
   apt:
     needs: publish
-    uses: bzhzion/workflows/.github/workflows/publish-apt.yml@main
+    uses: bzhzion/workflows-public/.github/workflows/publish-apt.yml@main
     with:
       tag: v${{ needs.publish.outputs.version }}
     secrets: inherit
@@ -513,7 +513,7 @@ jobs:
   # package name `noisecrypt-bin`, same forced-command pattern as the other four.
   pacman:
     needs: publish
-    uses: bzhzion/workflows/.github/workflows/publish-pacman.yml@main
+    uses: bzhzion/workflows-public/.github/workflows/publish-pacman.yml@main
     with:
       tag: v${{ needs.publish.outputs.version }}
       produit: noisecrypt
