@@ -10,6 +10,8 @@ patched by CI at tag time and are never committed with a real version number.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-05
+
 ### Ajouté
 
 - **Niveau de sécurité 5 par défaut : ML-KEM-1024 et ML-DSA-87.** Toute nouvelle identité
