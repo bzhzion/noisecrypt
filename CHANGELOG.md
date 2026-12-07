@@ -10,6 +10,20 @@ patched by CI at tag time and are never committed with a real version number.
 
 ## [Unreleased]
 
+### Ajouté
+
+- **Identités « vanité » : `keygen -vanity <préfixe>`**, avec `-vanity-ignore-case` et `-jobs`.
+  Le jeton public commence par le texte choisi juste après `noisecrypt-public-v2:`. Seule la clé
+  X25519 est cherchée (les 42 premiers caractères du jeton n'en dépendent que d'elle) ; ML-KEM,
+  Ed25519 et ML-DSA sont tirées une fois, après la trouvaille, comme pour toute identité, et la
+  phrase de passe protège la clé comme d'habitude. La recherche avance par additions de points
+  sur la forme d'Edwards avec une inversion partagée par lot de 256 (environ 8 millions de clés
+  par seconde sur 6 cœurs, 150 fois plus qu'une génération X25519 par essai), et chaque
+  trouvaille est reconstruite par `crypto/ecdh` avant d'être rendue. Au-delà de 2^42 essais en
+  moyenne (8 caractères), la recherche est refusée. Le préfixe ne prouve rien : c'est toujours
+  l'empreinte qu'on compare, et `keygen` le dit. Nouvelle dépendance :
+  `filippo.io/edwards25519`, d'où vient le code d'Edwards de la bibliothèque standard de Go.
+
 ## [0.8.0] - 2026-12-05
 
 ### Ajouté

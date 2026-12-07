@@ -218,7 +218,14 @@ func GenerateIdentityAt(level Level) (*PrivateIdentity, error) {
 	if err != nil {
 		return nil, fmt.Errorf("crypt: generating X25519 key: %w", err)
 	}
+	return generateIdentityWith(level, xPriv)
+}
 
+// generateIdentityWith completes an identity around an X25519 key already chosen: drawn
+// at random by GenerateIdentityAt, or found by GenerateVanityIdentity. The three other
+// keys are drawn here in both cases, so a vanity identity differs from an ordinary one
+// in its X25519 key only.
+func generateIdentityWith(level Level, xPriv *ecdh.PrivateKey) (*PrivateIdentity, error) {
 	id := &PrivateIdentity{x25519: xPriv}
 	var kemPub kemPublicKey
 	if level == Level3 {

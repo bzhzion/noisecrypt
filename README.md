@@ -540,6 +540,24 @@ have to remember to ask for.
 On Windows the stored key gets a real owner-only permission entry, not just a Unix mode that
 platform quietly ignores.
 
+### A token you can tell apart at a glance
+
+```sh
+# An identity whose public token reads noisecrypt-public-v2:Gwen...
+noisecrypt keygen -vanity Gwen
+
+# Any case, about twice as fast per letter
+noisecrypt keygen -vanity gwen -vanity-ignore-case
+```
+
+Only the X25519 key is searched: the first 42 characters of the token depend on it alone. The
+three other keys are drawn once, after the match, exactly as for any identity, and the key is
+protected by a passphrase as usual. Each character multiplies the search by 64: on six cores,
+4 characters take a few seconds and 5 about two minutes; beyond 7 the search is refused.
+
+A prefix proves nothing: anyone can search for the same one. Compare the fingerprint, as for
+any identity.
+
 Four things live only here: `noisecrypt simulate`, which measures which re-encoding qualities
 a channel survives and is how the table above was filled in; the Argon2id settings; the video
 encoder settings; and reading a passphrase from a file or the environment.

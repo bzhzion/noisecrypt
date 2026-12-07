@@ -3,6 +3,7 @@ module github.com/bzhzion/noisecrypt
 go 1.26.6
 
 require (
+	filippo.io/edwards25519 v1.2.0
 	github.com/cloudflare/circl v1.6.5
 	github.com/klauspost/reedsolomon v1.14.2
 	golang.org/x/crypto v0.56.0

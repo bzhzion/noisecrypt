@@ -2,12 +2,17 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"math"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/bzhzion/noisecrypt/internal/container"
 	"github.com/bzhzion/noisecrypt/internal/crypt"
@@ -26,6 +31,10 @@ func runKeygen(env *Env, args []string) error {
 	stdout := fs.Bool("stdout", false, "print the identity instead of storing it")
 	noPassphrase := fs.Bool("no-passphrase", false, "store the identity unprotected (not recommended)")
 	force := fs.Bool("force", false, "overwrite the output file if it already exists")
+	vanity := fs.String("vanity", "", "search for an identity whose public token starts with this text "+
+		"(A-Z, a-z, 0-9, - and _; each character multiplies the search time by 64)")
+	vanityIgnoreCase := fs.Bool("vanity-ignore-case", false, "match -vanity in any case (faster)")
+	jobs := fs.Int("jobs", 0, "processor cores used by -vanity (default: all)")
 	kdfTime := fs.Uint("kdf-time", uint(crypt.DefaultArgonTime), "Argon2id passes")
 	kdfMemory := fs.Uint("kdf-memory", uint(crypt.DefaultArgonMemory), "Argon2id memory in KiB")
 	kdfLanes := fs.Uint("kdf-lanes", uint(crypt.DefaultArgonLanes), "Argon2id lanes")
@@ -42,7 +51,12 @@ func runKeygen(env *Env, args []string) error {
 		return err
 	}
 
-	id, err := crypt.GenerateIdentity()
+	var id *crypt.PrivateIdentity
+	if *vanity != "" {
+		id, err = generateVanity(env, *vanity, *vanityIgnoreCase, *jobs)
+	} else {
+		id, err = crypt.GenerateIdentity()
+	}
 	if err != nil {
 		return err
 	}
@@ -132,6 +146,90 @@ func runKeygen(env *Env, args []string) error {
 	fmt.Fprintln(env.Stdout, "than the one the identity travelled on. That is the whole point of it.")
 	fmt.Fprintln(env.Stdout, "\nRun 'noisecrypt identity' at any time to see all of this again.")
 	return nil
+}
+
+// generateVanity runs the vanity search, reporting its progress on standard error.
+//
+// Progress goes to stderr so that `keygen -stdout -vanity X > key` still captures only the
+// key. Ctrl+C stops the search before anything is written, since the identity only goes
+// to disk once it is found.
+func generateVanity(env *Env, text string, ignoreCase bool, jobs int) (*crypt.PrivateIdentity, error) {
+	pattern, err := crypt.ParseVanityPattern(text, ignoreCase)
+	if err != nil {
+		return nil, err
+	}
+	if jobs < 1 {
+		jobs = runtime.NumCPU()
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+
+	fmt.Fprintf(env.Stderr, "Searching for a token starting with %q on %d cores, "+
+		"about %s keys to try on average.\n", pattern, jobs, humanCount(pattern.ExpectedTries()))
+
+	var tries atomic.Uint64
+	done := make(chan struct{})
+	go func() {
+		tick := time.NewTicker(10 * time.Second)
+		defer tick.Stop()
+		begin := time.Now()
+		for {
+			select {
+			case <-done:
+				return
+			case <-tick.C:
+				n := tries.Load()
+				rate := float64(n) / time.Since(begin).Seconds()
+				fmt.Fprintf(env.Stderr, "  %s keys tried, %s per second, about %s on average for the whole search\n",
+					humanCount(float64(n)), humanCount(rate),
+					searchDuration(crypt.VanitySeconds(pattern, rate)))
+			}
+		}
+	}()
+	begin := time.Now()
+	id, err := crypt.GenerateVanityIdentity(ctx, crypt.DefaultLevel, pattern, jobs, &tries)
+	close(done)
+	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			return nil, errors.New("vanity search interrupted, nothing was written")
+		}
+		return nil, err
+	}
+	fmt.Fprintf(env.Stderr, "Found after %s keys in %s.\n", humanCount(float64(tries.Load())),
+		time.Since(begin).Round(time.Second))
+	// The one thing a vanity prefix invites people to get wrong.
+	fmt.Fprintln(env.Stderr, "The prefix makes the identity easy to recognise, not to trust: anyone can")
+	fmt.Fprintln(env.Stderr, "search for the same prefix. Compare the fingerprint, as for any identity.")
+	return id, nil
+}
+
+// humanCount renders a large count with a unit: 16.7 million, 1.1 billion.
+func humanCount(n float64) string {
+	switch {
+	case n >= 1e12:
+		return fmt.Sprintf("%.1f trillion", n/1e12)
+	case n >= 1e9:
+		return fmt.Sprintf("%.1f billion", n/1e9)
+	case n >= 1e6:
+		return fmt.Sprintf("%.1f million", n/1e6)
+	case n >= 1e4:
+		return fmt.Sprintf("%.0f thousand", n/1e3)
+	default:
+		return fmt.Sprintf("%.0f", n)
+	}
+}
+
+// searchDuration extends humanDuration to the days a long vanity search can take.
+func searchDuration(s float64) string {
+	switch {
+	case math.IsInf(s, 1) || math.IsNaN(s) || s > 365*86400:
+		return "more than a year"
+	case s >= 2*86400:
+		return fmt.Sprintf("%.1f days", s/86400)
+	default:
+		return humanDuration(s)
+	}
 }
 
 // demanderPhrase obtient la phrase de passe, en redemandant quand un humain est devant.
