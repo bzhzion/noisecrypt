@@ -24,6 +24,15 @@ patched by CI at tag time and are never committed with a real version number.
   l'empreinte qu'on compare, et `keygen` le dit. Nouvelle dépendance :
   `filippo.io/edwards25519`, d'où vient le code d'Edwards de la bibliothèque standard de Go.
 
+### Sécurité
+
+- **Go 1.26.6 vers 1.26.11.** `govulncheck` relevait 9 failles de la bibliothèque standard
+  réellement appelées par le code (`net/http`, `crypto/tls`, `crypto/x509`, `net/textproto` :
+  GO-2026-6603, 6607, 6608, 6611, 6612, 6613, 6617, 6809, 6859), toutes corrigées en 1.26.9 à
+  1.26.11. Les binaires jusqu'à v0.8.0 étaient compilés avec 1.26.6 : mettre à jour. Le workflow
+  Security était rouge depuis plusieurs commits ; il ne reste qu'un avis sur
+  `golang.org/x/crypto/openpgp`, paquet que NoiseCrypt n'importe pas.
+
 ## [0.8.0] - 2026-12-05
 
 ### Ajouté

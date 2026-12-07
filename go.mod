@@ -1,6 +1,6 @@
 module github.com/bzhzion/noisecrypt
 
-go 1.26.6
+go 1.26.11
 
 require (
 	filippo.io/edwards25519 v1.2.0
