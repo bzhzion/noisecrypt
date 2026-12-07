@@ -10,6 +10,8 @@ patched by CI at tag time and are never committed with a real version number.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-07
+
 ### Ajouté
 
 - **Identités « vanité » : `keygen -vanity <préfixe>`**, avec `-vanity-ignore-case` et `-jobs`.
